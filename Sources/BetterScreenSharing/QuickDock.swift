@@ -44,6 +44,10 @@ final class QuickDock {
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.queueRelayout() }
         }
+        // Byte av virtuell yta (skrivbord, fönster i helskärm): utan riktig notch syns panelen bara på den första.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.queueRelayout() }
+        }
         queueRelayout()
     }
 
@@ -125,6 +129,12 @@ final class QuickDock {
             return
         }
         let panel = self.panel ?? makePanel()
+        guard !hiddenOnThisSpace() else {
+            panel.orderOut(nil)
+            hideTip()
+            notifyAnchor()
+            return
+        }
         updateNotchGeometry()
         guard let hosting else { return }
         hosting.layoutSubtreeIfNeeded()
@@ -173,6 +183,15 @@ final class QuickDock {
             return (screen, screen.frame.minX + left.width + notch / 2)
         }
         return (screen, screen.frame.midX)
+    }
+
+    /// På en skärm utan riktig notch (t.ex. en extern skärm) hör panelen vid notchen bara hemma på den första
+    /// virtuella ytan: på övriga skrivbord och på fönster i helskärm finns ingen notch att ligga runt.
+    private func hiddenOnThisSpace() -> Bool {
+        guard state.dockPosition == .notch || state.dockPosition == .aroundNotch else { return false }
+        let (screen, _) = notchScreen()
+        guard screen.safeAreaInsets.top == 0 else { return false }
+        return !SpaceInfo.isOnFirstSpace(screen)
     }
 
     private func updateNotchGeometry() {
@@ -258,6 +277,31 @@ final class DockModel: ObservableObject {
     // Pågående dragning av fliken (vyerna kan inte ha eget @State utan Xcode).
     var dragStartMouseY: CGFloat?
     var dragMoved = false
+}
+
+/// Vilken virtuell yta (Space) som visas på en skärm. Det finns inget publikt API för detta, så
+/// fönsterserverns egen lista används; går den inte att läsa räknas ytan som den första.
+private enum SpaceInfo {
+    @_silgen_name("CGSMainConnectionID")
+    private static func mainConnectionID() -> Int32
+    @_silgen_name("CGSCopyManagedDisplaySpaces")
+    private static func copyManagedDisplaySpaces(_ connection: Int32) -> CFArray?
+
+    static func isOnFirstSpace(_ screen: NSScreen) -> Bool {
+        guard let displays = copyManagedDisplaySpaces(mainConnectionID()) as? [[String: Any]], !displays.isEmpty else { return true }
+        // Med "Skärmar har separata Spaces" avstängt finns bara en post ("Main") för alla skärmar.
+        var uuid: String?
+        if let id = screen.displayID, let ref = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() {
+            uuid = CFUUIDCreateString(nil, ref) as String?
+        }
+        let entry = displays.first { ($0["Display Identifier"] as? String)?.caseInsensitiveCompare(uuid ?? "") == .orderedSame }
+            ?? (displays.count == 1 ? displays[0] : nil)
+        guard let entry,
+              let current = (entry["Current Space"] as? [String: Any])?["ManagedSpaceID"] as? Int,
+              let first = (entry["Spaces"] as? [[String: Any]])?.first?["ManagedSpaceID"] as? Int
+        else { return true }
+        return current == first
+    }
 }
 
 /// Blir nyckelfönster bara när textfältet används (becomesKeyOnlyIfNeeded), så att knapparna inte tar

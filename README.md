@@ -11,6 +11,7 @@ https://github.com/user-attachments/assets/9c7519e4-4283-4a5b-9bf3-e2c5802b9898
 
 ## Download
 
+- [BetterScreenSharing for macOS](https://github.com/Gorian90/BetterScreenSharing/releases/download/v1.1/BetterScreenSharing.zip) – macOS 14 or later (Apple Silicon and Intel), version 1.1, released 2026-12-06
 - [BetterScreenSharing for macOS](https://github.com/Gorian90/BetterScreenSharing/releases/download/v1.0/BetterScreenSharing.zip) – macOS 14 or later (Apple Silicon and Intel), version 1.0, released 2026-11-19
 
 ## How it works
